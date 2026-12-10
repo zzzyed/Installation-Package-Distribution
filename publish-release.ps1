@@ -233,19 +233,44 @@ if ($Interactive -and (-not $Force)) {
     }
 }
 
-$gh = Get-Command gh -ErrorAction SilentlyContinue
+function Resolve-GhExe {
+    $cmd = Get-Command gh -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $candidates = @(
+        'C:\Program Files\GitHub CLI\gh.exe',
+        'C:\Program Files (x86)\GitHub CLI\gh.exe',
+        (Join-Path $env:LOCALAPPDATA 'Programs\GitHub CLI\gh.exe')
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path -LiteralPath $c)) { return $c }
+    }
+    return $null
+}
+
+function Invoke-GhQuiet([string]$GhExe, [string[]]$GhArgs) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $GhExe @GhArgs 2>&1 | Out-Null
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
+$ghExe = Resolve-GhExe
 $useGh = $false
-if ($gh) {
-    & gh auth status *> $null
-    if ($LASTEXITCODE -eq 0) { $useGh = $true }
+if ($ghExe) {
+    if ((Invoke-GhQuiet -GhExe $ghExe -GhArgs @('auth', 'status')) -eq 0) {
+        $useGh = $true
+    }
 }
 
 if ($useGh) {
     $releaseTitle = "$($info.Title) v$Version"
     $releaseBody = if ($Notes) { $Notes } else { "Release $Version" }
 
-    & gh release view $versionTag --repo $Repo *> $null
-    if ($LASTEXITCODE -eq 0) {
+    if ((Invoke-GhQuiet -GhExe $ghExe -GhArgs @('release', 'view', $versionTag, '--repo', $Repo)) -eq 0) {
         if ($Interactive -and (-not $Force)) {
             if (-not (Read-YesNo "Release '$versionTag' already exists on GitHub. Overwrite assets?" $false)) {
                 Write-Host 'Cancelled by user.'
@@ -253,22 +278,21 @@ if ($useGh) {
             }
         }
         Write-Host "== Uploading assets to existing release $versionTag"
-        & gh release edit $versionTag --repo $Repo --title $releaseTitle --notes $releaseBody
+        & $ghExe release edit $versionTag --repo $Repo --title $releaseTitle --notes $releaseBody
         if ($LASTEXITCODE) { throw "Failed updating release notes for $versionTag via gh" }
-        & gh release upload $versionTag $InstallerPath $manifestPath --repo $Repo --clobber
+        & $ghExe release upload $versionTag $InstallerPath $manifestPath --repo $Repo --clobber
     } else {
         Write-Host "== Creating release $versionTag"
-        & gh release create $versionTag $InstallerPath $manifestPath --repo $Repo --title $releaseTitle --notes $releaseBody
+        & $ghExe release create $versionTag $InstallerPath $manifestPath --repo $Repo --target main --title $releaseTitle --notes $releaseBody
     }
     if ($LASTEXITCODE) { throw "Failed publishing $versionTag via gh" }
 
-    & gh release view $latestTag --repo $Repo *> $null
-    if ($LASTEXITCODE -eq 0) {
+    if ((Invoke-GhQuiet -GhExe $ghExe -GhArgs @('release', 'view', $latestTag, '--repo', $Repo)) -eq 0) {
         Write-Host "== Updating rolling manifest release $latestTag"
-        & gh release upload $latestTag $manifestPath --repo $Repo --clobber
+        & $ghExe release upload $latestTag $manifestPath --repo $Repo --clobber
     } else {
         Write-Host "== Creating rolling manifest release $latestTag"
-        & gh release create $latestTag $manifestPath --repo $Repo --title "$($info.Title) Latest Manifest" --notes "Rolling latest manifest pointer for $($info.ProductId)."
+        & $ghExe release create $latestTag $manifestPath --repo $Repo --target main --title "$($info.Title) Latest Manifest" --notes "Rolling latest manifest pointer for $($info.ProductId)."
     }
     if ($LASTEXITCODE) { throw "Failed publishing $latestTag via gh" }
 
