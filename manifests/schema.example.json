@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "product": "UltrasoundAnalysisPlatform",
+  "slug": "uap",
+  "version": "1.0.1",
+  "publishedAt": "2026-12-10T00:00:00Z",
+  "assetName": "UltrasoundAnalysisPlatform-Setup-1.0.1.exe",
+  "url": "https://github.com/zzzyed/Installation-Package-Distribution/releases/download/uap-v1.0.1/UltrasoundAnalysisPlatform-Setup-1.0.1.exe",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "size": 109471334,
+  "notes": "Example release manifest. Actual latest.json files are uploaded as assets under <slug>-latest releases."
+}
